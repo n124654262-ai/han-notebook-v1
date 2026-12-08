@@ -2458,7 +2458,6 @@ if (!initializeFirebase()) void loadItems();
   const GMAIL_SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
   const GMAIL_API_BASE = "https://gmail.googleapis.com/gmail/v1/users/me";
   const REFRESH_INTERVAL_MS = 60 * 60 * 1000;
-  const INTERACTIVE_TIMEOUT_MS = 20000;
 
   const elements = {
     openButton: document.querySelector("#gmailOpenButton"),
@@ -2534,18 +2533,8 @@ if (!initializeFirebase()) void loadItems();
     }
   }
 
-  function withTimeout(promise, timeoutMs, message) {
-    let timer = 0;
-    return Promise.race([
-      promise,
-      new Promise((_, reject) => {
-        timer = window.setTimeout(() => reject(new Error(message)), timeoutMs);
-      }),
-    ]).finally(() => window.clearTimeout(timer));
-  }
-
-  async function createTokenClient() {
-    await waitForGoogleIdentity();
+  function createTokenClient() {
+    if (!window.google?.accounts?.oauth2) throw new Error("Google 連接元件尚未載入");
     const clientId = document.querySelector('meta[name="google-oauth-client-id"]')?.content || "";
     if (!clientId) throw new Error("Google 連接設定尚未完成");
     if (tokenClient) return tokenClient;
@@ -2558,43 +2547,14 @@ if (!initializeFirebase()) void loadItems();
     return tokenClient;
   }
 
-  async function connectViaFirebase() {
-    if (!globalThis.firebase?.auth) throw new Error("Google 登入元件尚未載入，請重新整理頁面");
-    const primaryApp = firebase.app();
-    const appName = "gmail-readonly";
-    const gmailApp = firebase.apps.find((app) => app.name === appName)
-      || firebase.initializeApp(primaryApp.options, appName);
-    const gmailAuth = gmailApp.auth();
-    const provider = new firebase.auth.GoogleAuthProvider();
-    provider.addScope(GMAIL_SCOPE);
-    provider.setCustomParameters({ login_hint: COMPANY_GMAIL });
-    try {
-      const result = await gmailAuth.signInWithPopup(provider);
-      const credential = firebase.auth.GoogleAuthProvider.credentialFromResult(result);
-      if (!credential?.accessToken) throw new Error("Google 尚未提供 Gmail 讀取授權");
-      accessToken = credential.accessToken;
-      tokenExpiresAt = Date.now() + 55 * 60 * 1000;
-    } catch (error) {
-      if (["auth/popup-blocked", "auth/operation-not-supported-in-this-environment"].includes(error?.code)) {
-        throw new Error("手機瀏覽器擋住 Gmail 授權視窗，請允許彈出視窗後再試一次");
-      }
-      throw error;
-    } finally {
-      await gmailAuth.signOut().catch(() => {});
-    }
-    return accessToken;
-  }
-
-  async function requestToken(interactive) {
+  function requestToken(interactive) {
     if (!window.google?.accounts?.oauth2) {
-      try {
-        await waitForGoogleIdentity();
-      } catch (error) {
-        if (interactive) return connectViaFirebase();
-        throw error;
+      if (interactive) {
+        return Promise.reject(new Error("Google 授權元件尚未載入，請稍後再按更新"));
       }
+      return waitForGoogleIdentity().then(() => requestToken(false));
     }
-    const client = await createTokenClient();
+    const client = createTokenClient();
     return new Promise((resolve, reject) => {
       client.callback = (response) => {
         if (response?.access_token && !response.error) {
@@ -2606,12 +2566,8 @@ if (!initializeFirebase()) void loadItems();
         reject(new Error(response?.error_description || response?.error || "Google 授權尚未完成"));
       };
       client.error_callback = (error) => {
-        if (interactive && error?.type === "popup_failed_to_open") {
-          void connectViaFirebase().then(resolve, reject);
-          return;
-        }
         reject(new Error(error?.type === "popup_failed_to_open"
-          ? "瀏覽器擋住授權視窗，請允許彈出視窗後重試"
+          ? "瀏覽器封鎖 Google 授權視窗，請允許此網站開啟彈出視窗後重試"
           : "Google 授權尚未完成"));
       };
       client.requestAccessToken({
@@ -2650,16 +2606,7 @@ if (!initializeFirebase()) void loadItems();
 
   async function ensureGmailAccess(interactive) {
     if (accessToken && tokenExpiresAt > Date.now() + 5000) return;
-    try {
-      await requestToken(false);
-    } catch (error) {
-      if (!interactive) throw error;
-      await withTimeout(
-        requestToken(true),
-        INTERACTIVE_TIMEOUT_MS,
-        "授權視窗沒有完成，請允許 Google 視窗後再試一次",
-      );
-    }
+    await requestToken(Boolean(interactive));
   }
 
   function setPanelStatus(message, isError = false) {
