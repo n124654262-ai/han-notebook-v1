@@ -11,6 +11,7 @@
   let user = null;
   let lifeCollection = null;
   let unsubscribe = null;
+  let syncFallbackTimer = null;
 
   function loadLocal() {
     try {
@@ -63,15 +64,23 @@
   }
 
   function startSync(nextUser) {
+    if (syncFallbackTimer) { clearTimeout(syncFallbackTimer); syncFallbackTimer = null; }
     if (unsubscribe) unsubscribe(); unsubscribe = null; user = nextUser;
     if (!user) { lifeCollection = null; message("請先登入 HAN 筆記本，再使用生活雜事。", true); render(); return; }
-    const localItems = items.slice();
     lifeCollection = firebase.firestore().collection("users").doc(user.uid).collection("life_items");
     message("同步中……");
+    syncFallbackTimer = setTimeout(() => {
+      if (status.textContent === "同步中……") {
+        message("同步尚未完成，可先新增；登入完成後會自動同步。");
+      }
+    }, 5000);
     unsubscribe = lifeCollection.orderBy("created_at", "desc").onSnapshot((snapshot) => {
+      if (syncFallbackTimer) { clearTimeout(syncFallbackTimer); syncFallbackTimer = null; }
       items = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })); saveLocal(); render(); message("已同步");
-    }, () => message("同步中斷，請稍後再試。", true));
-    void migrateLocalItems(localItems);
+    }, () => {
+      if (syncFallbackTimer) { clearTimeout(syncFallbackTimer); syncFallbackTimer = null; }
+      message("同步中斷，請稍後再試。", true);
+    });
   }
 
   form.addEventListener("submit", async (event) => {
@@ -94,7 +103,10 @@
   }
   if (window.firebase && window.HAN_FIREBASE_CONFIG) {
     const app = firebase.apps.length ? firebase.apps[0] : firebase.initializeApp(window.HAN_FIREBASE_CONFIG);
-    app.auth().onAuthStateChanged(startSync);
+    const auth = app.auth();
+    auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(() => {});
+    auth.onAuthStateChanged(startSync);
+    if (auth.currentUser) startSync(auth.currentUser);
   } else { message("目前無法連線同步，資料只會保留在此裝置。", true); render(); }
 })();
 
