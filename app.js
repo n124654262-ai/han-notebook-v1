@@ -514,24 +514,53 @@ function initializeFirebase() {
   const persistenceReady = localPersistence
     ? remote.auth.setPersistence(localPersistence).catch(() => {})
     : Promise.resolve();
-if (elements.authButton) elements.authButton.addEventListener("click", async () => {
-    if (remote.user) {
-      await remote.auth.signOut();
-      return;
-    }
+async function startGoogleLogin() {
     const provider = new firebase.auth.GoogleAuthProvider();
     provider.setCustomParameters({ login_hint: AUTHORIZED_EMAIL });
     try {
       await persistenceReady;
+      const mobileBrowser = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "");
+      if (mobileBrowser) {
+        showNotice("正在開啟 Google 登入頁，完成後會自動回到 HAN。");
+        await remote.auth.signInWithRedirect(provider);
+        return;
+      }
       await remote.auth.signInWithPopup(provider);
     } catch (error) {
-      if (error.code === "auth/popup-blocked" || error.code === "auth/operation-not-supported-in-this-environment") {
-        showNotice("手機瀏覽器擋住登入視窗，請允許彈出視窗後再按一次 n124登入。", true);
-      } else if (error.code === "auth/popup-closed-by-user") {
-        showNotice("登入視窗被瀏覽器擋住，請允許彈出視窗後再按一次登入。", true);
-      } else showNotice(`登入失敗：${error.message}`, true);
+      const redirectCodes = new Set([
+        "auth/popup-blocked",
+        "auth/operation-not-supported-in-this-environment",
+        "auth/cancelled-popup-request",
+      ]);
+      if (redirectCodes.has(error?.code)) {
+        try {
+          showNotice("改用頁面登入中，完成 Google 登入後會自動回到 HAN。");
+          await remote.auth.signInWithRedirect(provider);
+          return;
+        } catch (redirectError) {
+          showNotice(`登入失敗：${redirectError?.message || "Google 登入頁無法開啟"}`, true);
+          return;
+        }
+      }
+      if (error?.code === "auth/popup-closed-by-user") {
+        showNotice("登入視窗已關閉，請重新按 n124登入。", true);
+      } else {
+        showNotice(`登入失敗：${error?.message || "Google 登入未完成"}`, true);
+      }
     }
+  }
+
+  if (elements.authButton) elements.authButton.addEventListener("click", async () => {
+    if (remote.user) {
+      await remote.auth.signOut();
+      return;
+    }
+    await startGoogleLogin();
   });
+  void persistenceReady.then(() => remote.auth.getRedirectResult()).catch((error) => {
+    if (error?.code) showNotice(`登入失敗：${error.message || "Google 登入未完成"}`, true);
+  });
+
   remote.auth.onAuthStateChanged((user) => {
     if (user && String(user.email || "").toLowerCase() !== AUTHORIZED_EMAIL) {
       void remote.auth.signOut();
