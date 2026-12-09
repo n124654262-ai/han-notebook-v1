@@ -1848,3 +1848,123 @@ button:focus-visible {
   }
 }
 
+
+
+.submission-history {
+  border-bottom: 1px solid var(--line);
+  background: #ffffff;
+}
+
+.submission-history-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 10px 14px 7px;
+  border-bottom: 1px solid var(--line);
+}
+
+.submission-history-header h2 {
+  margin: 0;
+  color: var(--muted);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.submission-history-status {
+  min-width: 0;
+  color: var(--danger);
+  font-size: 12px;
+  text-align: right;
+}
+
+.submission-history-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.submission-history-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--line);
+  background: #f7faf8;
+}
+
+.submission-history-row:nth-child(even) {
+  background: #eef5f1;
+}
+
+.submission-history-details {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.submission-history-title,
+.submission-history-meta {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.submission-history-title {
+  color: #17211d;
+  font-size: 15px;
+}
+
+.submission-history-meta {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.submission-delete-button {
+  flex: 0 0 auto;
+  min-width: 60px;
+  min-height: 38px;
+  padding: 7px 10px;
+  border: 1px solid #b45b5b;
+  border-radius: 4px;
+  color: #8a2525;
+  background: #ffffff;
+  cursor: pointer;
+}
+
+.submission-delete-button:active,
+.submission-delete-button:focus-visible {
+  color: #ffffff;
+  background: var(--danger);
+}
+
+.submission-delete-button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.submission-history-empty {
+  margin: 0;
+  padding: 24px 14px;
+  color: var(--muted);
+  text-align: center;
+}
+
+@media (max-width: 420px) {
+  .submission-history-row {
+    min-height: 60px;
+    gap: 8px;
+    padding-right: 10px;
+    padding-left: 10px;
+  }
+
+  .submission-delete-button {
+    min-width: 56px;
+    min-height: 42px;
+    padding: 7px 8px;
+  }
+}
