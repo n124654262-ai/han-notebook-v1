@@ -9,12 +9,12 @@ const NATIONAL_HOLIDAYS = {
   "2028-01-01": "元旦", "2028-01-26": "春節", "2028-02-28": "和平紀念日", "2028-04-04": "清明節", "2028-05-01": "勞動節", "2028-05-28": "端午節", "2028-10-03": "中秋節", "2028-10-10": "國慶日",
 };
 const FIREBASE_CONFIG = globalThis.HAN_FIREBASE_CONFIG || {
-  apiKey: "AIzaSyCjZtrVC4fpTpoffi-UcI_EObX102XCAwA",
-  authDomain: "han-notebook-v1.firebaseapp.com",
-  projectId: "han-notebook-v1",
-  storageBucket: "han-notebook-v1.firebasestorage.app",
-  messagingSenderId: "341013315221",
-  appId: "1:341013315221:web:c7a7141d6bec9ff2e7259c",
+  apiKey: "AIzaSyAHPVXL5XADWWyOxh34lT7yi68Y4X21uFA",
+  authDomain: "han-notebook-v2.firebaseapp.com",
+  projectId: "han-notebook-v2",
+  storageBucket: "han-notebook-v2.firebasestorage.app",
+  messagingSenderId: "505462734701",
+  appId: "1:505462734701:web:eff0f469048501deb52464",
 };
 const AUTHORIZED_EMAIL = "n124654262@gmail.com";
 const DISPLAY_MODE_KEY = "han-notebook-display-mode";
