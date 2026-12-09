@@ -100,6 +100,7 @@
     if (!historyList || !historyEmpty) return;
     unsubscribeHistory?.();
     unsubscribeHistory = db.collection("public_submissions")
+      .where("owner_email", "==", "n124654262@gmail.com")
       .where("sender_uid", "==", user.uid)
       .limit(50)
       .onSnapshot(
