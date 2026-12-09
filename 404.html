@@ -1,18 +1,22 @@
-<!doctype html><html lang="zh-Hant"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#176b52"><title>HAN 員工填寫</title>
-<link rel="stylesheet" href="/han-notebook-v1/styles.css?v=employee-404">
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="/han-notebook-v1/firebase-config.js"></script>
-</head><body><header class="app-header"><h1>HAN 員工填寫</h1></header><main>
-<section class="manual-entry"><form id="submitForm" class="manual-form">
-<label><span>客戶／地點</span><input name="object_name" maxlength="120"></label>
-<div class="two-columns"><label><span>聯絡人</span><input name="contact_name" maxlength="120"></label><label><span>電話</span><input name="phone" maxlength="80" inputmode="tel"></label></div>
-<label><span>要做什麼</span><textarea name="subject" rows="3" maxlength="240"></textarea></label>
-<label><span>需要我做什麼</span><input name="requested_action" maxlength="240"></label>
-<label><span>相關資料在哪裡</span><input name="resource_location" maxlength="240"></label>
-<div class="form-actions"><button class="primary-button" type="submit">送出</button></div>
-</form><p id="submitStatus" role="status" aria-live="polite"></p></section></main>
-<script src="/han-notebook-v1/submit.js?v=employee-404"></script></body></html>
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#176b52">
+<title>找不到頁面｜HAN 筆記本</title>
+<style>
+:root{font-family:system-ui,-apple-system,"Noto Sans TC",sans-serif;color:#18352c;background:#f5f8f6}
+body{margin:0;min-height:100vh;display:grid;place-items:center}
+main{width:min(560px,calc(100% - 40px));padding:32px;background:#fff;border:1px solid #d5e2dc;border-radius:14px;box-shadow:0 8px 24px #18352c12}
+h1{margin:0 0 12px;font-size:1.45rem}p{line-height:1.7;color:#4a5f56}
+a{display:inline-block;margin:8px 8px 0 0;padding:10px 16px;border:1px solid #176b52;border-radius:8px;color:#176b52;text-decoration:none}
+a.primary{background:#176b52;color:#fff}
+</style>
+</head>
+<body><main>
+<h1>找不到這個頁面</h1>
+<p>此頁面已移除或網址不存在。請回到 HAN 筆記本，或開啟員工填寫頁。</p>
+<a class="primary" href="/han-notebook-v1/">回到 HAN 筆記本</a>
+<a href="/han-notebook-v1/employee/">員工填寫</a>
+</main></body></html>
