@@ -2,6 +2,9 @@
   const form = document.querySelector("#submitForm");
   const status = document.querySelector("#submitStatus");
   const content = form?.querySelector('textarea[name="subject"]');
+  const historyList = document.querySelector("#submissionHistoryList");
+  const historyEmpty = document.querySelector("#submissionHistoryEmpty");
+  const historyStatus = document.querySelector("#submissionHistoryStatus");
 
   const autoGrow = () => {
     if (!content) return;
@@ -20,9 +23,101 @@
     || firebase.initializeApp(config, appName);
   const auth = app.auth();
   const db = app.firestore();
+  let unsubscribeHistory = null;
 
-  // 員工頁只使用匿名工作階段，不共用主頁的 Google 登入狀態。
-  auth.setPersistence(firebase.auth.Auth.Persistence.NONE).catch(() => {});
+  const persistenceReady = auth
+    .setPersistence(firebase.auth.Auth.Persistence.LOCAL)
+    .catch(() => {});
+
+  const formatDate = (value) => {
+    const date = value?.toDate ? value.toDate() : new Date(value || "");
+    if (Number.isNaN(date.getTime())) return "日期不明";
+    return new Intl.DateTimeFormat("zh-TW", {
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(date);
+  };
+
+  const text = (value) => String(value || "").trim();
+
+  const renderHistory = (snapshot) => {
+    if (!historyList || !historyEmpty) return;
+    historyList.replaceChildren();
+    const records = snapshot.docs
+      .map((doc) => ({ id: doc.id, ...doc.data() }))
+      .sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")));
+
+    historyEmpty.hidden = records.length > 0;
+    for (const record of records) {
+      const row = document.createElement("li");
+      row.className = "submission-history-row";
+
+      const details = document.createElement("div");
+      details.className = "submission-history-details";
+
+      const title = document.createElement("strong");
+      title.className = "submission-history-title";
+      title.textContent = text(record.object_name) || "未填寫客戶／地點";
+
+      const meta = document.createElement("span");
+      meta.className = "submission-history-meta";
+      const contact = text(record.contact_name);
+      const phone = text(record.phone);
+      const contactText = [contact, phone].filter(Boolean).join("｜");
+      meta.textContent = contactText
+        ? `${contactText}　${formatDate(record.created_at)}`
+        : formatDate(record.created_at);
+
+      details.append(title, meta);
+
+      const deleteButton = document.createElement("button");
+      deleteButton.type = "button";
+      deleteButton.className = "submission-delete-button";
+      deleteButton.textContent = "刪除";
+      deleteButton.setAttribute("aria-label", `刪除${title.textContent}的送出紀錄`);
+      deleteButton.addEventListener("click", async () => {
+        if (!window.confirm(`確定刪除「${title.textContent}」這筆送出紀錄？`)) return;
+        deleteButton.disabled = true;
+        deleteButton.textContent = "刪除中…";
+        try {
+          await db.collection("public_submissions").doc(record.id).delete();
+        } catch (error) {
+          deleteButton.disabled = false;
+          deleteButton.textContent = "刪除";
+          historyStatus.textContent = `刪除失敗：${error.message || "請稍後再試"}`;
+        }
+      });
+
+      row.append(details, deleteButton);
+      historyList.append(row);
+    }
+  };
+
+  const loadHistory = async (user) => {
+    if (!historyList || !historyEmpty) return;
+    unsubscribeHistory?.();
+    unsubscribeHistory = db.collection("public_submissions")
+      .where("sender_uid", "==", user.uid)
+      .limit(50)
+      .onSnapshot(
+        renderHistory,
+        (error) => {
+          historyEmpty.hidden = false;
+          historyStatus.textContent = `紀錄讀取失敗：${error.message || "請稍後再試"}`;
+        },
+      );
+  };
+
+  const getAnonymousUser = async () => {
+    await persistenceReady;
+    const current = auth.currentUser;
+    if (current?.isAnonymous) return current;
+    if (current) await auth.signOut();
+    return (await auth.signInAnonymously()).user;
+  };
 
   const toggle = document.querySelector("#publicEntryToggle");
   const wrap = document.querySelector("#publicEntryFormWrap");
@@ -32,6 +127,12 @@
     toggle.setAttribute("aria-expanded", String(open));
   });
 
+  const userReady = getAnonymousUser()
+    .then((user) => loadHistory(user))
+    .catch((error) => {
+      historyStatus.textContent = `紀錄暫時無法載入：${error.message || "請稍後再試"}`;
+    });
+
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const button = form.querySelector("button[type=submit]");
@@ -39,20 +140,18 @@
     status.textContent = "送出中…";
 
     try {
-      const current = auth.currentUser;
-      const user = current?.isAnonymous
-        ? current
-        : (await auth.signInAnonymously()).user;
+      const user = await getAnonymousUser();
+      await userReady;
       const values = Object.fromEntries(new FormData(form).entries());
 
       await db.collection("public_submissions").add({
         owner_email: "n124654262@gmail.com",
-        object_name: String(values.object_name || "").trim(),
-        subject: String(values.subject || "").trim(),
-        contact_name: String(values.contact_name || "").trim(),
-        phone: String(values.phone || "").trim(),
-        requested_action: String(values.requested_action || "").trim(),
-        resource_location: String(values.resource_location || "").trim(),
+        object_name: text(values.object_name),
+        subject: text(values.subject),
+        contact_name: text(values.contact_name),
+        phone: text(values.phone),
+        requested_action: text(values.requested_action),
+        resource_location: text(values.resource_location),
         sender_uid: user.uid,
         created_at: new Date().toISOString(),
       });
