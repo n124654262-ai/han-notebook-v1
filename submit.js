@@ -24,6 +24,24 @@
   const auth = app.auth();
   const db = app.firestore();
   let unsubscribeHistory = null;
+  const HIDDEN_HISTORY_KEY = "han-employee-hidden-history-v1";
+  const hiddenHistoryIds = (() => {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(HIDDEN_HISTORY_KEY) || "[]");
+      return new Set(Array.isArray(parsed) ? parsed.map((value) => String(value)) : []);
+    } catch {
+      return new Set();
+    }
+  })();
+  let latestHistorySnapshot = null;
+
+  const saveHiddenHistoryIds = () => {
+    try {
+      localStorage.setItem(HIDDEN_HISTORY_KEY, JSON.stringify([...hiddenHistoryIds]));
+    } catch {
+      // 本機儲存不可用時，仍維持目前頁面的隱藏狀態。
+    }
+  };
 
   const persistenceReady = auth
     .setPersistence(firebase.auth.Auth.Persistence.LOCAL)
@@ -45,9 +63,11 @@
 
   const renderHistory = (snapshot) => {
     if (!historyList || !historyEmpty) return;
+    latestHistorySnapshot = snapshot;
     historyList.replaceChildren();
     const records = snapshot.docs
       .map((doc) => ({ id: doc.id, ...doc.data() }))
+      .filter((record) => !hiddenHistoryIds.has(record.id))
       .sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")));
 
     historyEmpty.hidden = records.length > 0;
@@ -78,17 +98,12 @@
       deleteButton.className = "submission-delete-button";
       deleteButton.textContent = "刪除";
       deleteButton.setAttribute("aria-label", `刪除${title.textContent}的送出紀錄`);
-      deleteButton.addEventListener("click", async () => {
-        if (!window.confirm(`確定刪除「${title.textContent}」這筆送出紀錄？`)) return;
-        deleteButton.disabled = true;
-        deleteButton.textContent = "刪除中…";
-        try {
-          await db.collection("public_submissions").doc(record.id).delete();
-        } catch (error) {
-          deleteButton.disabled = false;
-          deleteButton.textContent = "刪除";
-          historyStatus.textContent = `刪除失敗：${error.message || "請稍後再試"}`;
-        }
+      deleteButton.addEventListener("click", () => {
+        if (!window.confirm(`確定從此頁隱藏「${title.textContent}」這筆送出紀錄？管理頁資料仍會保留。`)) return;
+        hiddenHistoryIds.add(record.id);
+        saveHiddenHistoryIds();
+        renderHistory(latestHistorySnapshot);
+        historyStatus.textContent = "已從此頁隱藏；管理頁資料仍保留。";
       });
 
       row.append(details, deleteButton);
