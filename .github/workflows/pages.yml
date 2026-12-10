@@ -29,9 +29,10 @@ jobs:
         shell: bash
         run: |
           rm -rf _site
-          mkdir -p _site/employee
+          mkdir -p _site/employee _site/life
           cp index.html app.js styles.css firebase-config.js submit.js 404.html _site/
           cp employee/index.html _site/employee/index.html
+          cp life/index.html _site/life/index.html
       - name: 打包靜態網站
         uses: actions/upload-pages-artifact@v3
         with:
