@@ -23,9 +23,10 @@
   content?.addEventListener("input", autoGrow);
   autoGrow();
 
-  attachmentDropzone?.addEventListener("click", () => {
+  attachmentDropzone?.addEventListener("click", (event) => {
+    if (event.target === attachmentChooseButton) return;
     attachmentDropzone.focus();
-    attachmentInput?.click();
+    if (attachmentStatus) attachmentStatus.textContent = "已準備貼上圖片，請按 Ctrl＋V；選檔請按「選擇圖片」。";
   });
   attachmentChooseButton?.addEventListener("click", (event) => {
     event.stopPropagation();
@@ -411,7 +412,12 @@
       status.textContent = "已送出，負責人會在暫存區看到。";
     } catch (error) {
       await Promise.all(uploadedRefs.map((storageRef) => storageRef.delete().catch(() => {})));
-      status.textContent = `送出失敗：${error.message || "請稍後再試"}`;
+      const code = error?.code || "";
+      if (code.startsWith("storage/")) {
+        status.textContent = "圖片上傳失敗：Firebase Storage 尚未啟用或目前沒有上傳權限（" + code + "）。請先啟用 Storage，再重新送出。";
+      } else {
+        status.textContent = `送出失敗：${error.message || "請稍後再試"}`;
+      }
     } finally {
       button.disabled = false;
     }
