@@ -3,12 +3,13 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#176b52"><title>HAN 員工填寫</title>
-  <link rel="stylesheet" href="../styles.css?v=employee-20261209-history-v1">
+  <link rel="stylesheet" href="../styles.css?v=employee-20261210-attachments-v1">
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
   <script src="../firebase-config.js?v=han-v2-20261209"></script>
-  <script src="../submit.js?v=han-v2-20261210-local-history-v1" defer></script>
+  <script src="../submit.js?v=han-v2-20261210-attachments-v1" defer></script>
 </head>
 <body>
   <header class="app-header"><h1>HAN 員工填寫</h1></header>
@@ -23,6 +24,17 @@
         <label><span>要做什麼</span><textarea class="auto-grow-content" name="subject" rows="3" maxlength="2000"></textarea></label>
         <label><span>需要我做什麼</span><input name="requested_action" maxlength="240"></label>
         <label><span>相關資料在哪裡</span><input name="resource_location" maxlength="240"></label>
+        <fieldset class="attachment-fieldset">
+          <legend>參考文件（可選）</legend>
+          <div id="attachmentDropzone" class="attachment-dropzone" tabindex="0" role="button" aria-label="參考文件圖片上傳區">
+            <input id="attachmentInput" type="file" accept="image/*" multiple hidden>
+            <strong>將圖片拖曳到這裡</strong>
+            <span>或按 Ctrl＋V 貼上圖片、點擊選擇</span>
+            <button id="attachmentChooseButton" class="secondary-button" type="button">選擇圖片</button>
+          </div>
+          <div id="attachmentPreviewList" class="attachment-preview-list" aria-live="polite"></div>
+          <p id="attachmentStatus" class="attachment-status">最多 10 張圖片，每張 10 MB 以內。</p>
+        </fieldset>
         <div class="form-actions"><button class="primary-button" type="submit">送出</button></div>
       </form>
       <p id="submitStatus" role="status" aria-live="polite"></p>
