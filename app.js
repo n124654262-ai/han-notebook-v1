@@ -138,6 +138,7 @@ const remote = {
   blocks: [],
   documents: [],
   publicSubmissions: new Map(),
+  storage: null,
 };
 
 function remoteCollection(name) {
@@ -307,16 +308,23 @@ function attachRemoteListeners() {
   remote.unsubscribers.push(firebase.firestore().collection("public_submissions")
     .where("owner_email", "==", remote.user.email).onSnapshot((snapshot) => {
       snapshot.docs.forEach((doc) => remote.publicSubmissions.set(doc.id, doc.data()));
-      snapshot.docChanges().filter((change) => change.type === "added").forEach(({ doc }) => {
+      snapshot.docChanges().forEach(({ type, doc }) => {
         const submission = doc.data();
-        if (submission.imported_at) return;
+        if (type === "modified" && submission.item_id && submission.imported_at) {
+          remoteCollection("items").doc(submission.item_id).update({
+            attachments: attachmentData(submission.attachments),
+            updated_at: remoteNow(),
+          }).catch(() => {});
+        }
+        if (type !== "added" || submission.imported_at) return;
         // 以公開留言文件 ID 作為固定的事情 ID，避免同步重試時重複建立資料。
-        const itemId = `external-${doc.id}`;
+        const itemId = "external-" + doc.id;
         const item = {
           id: itemId, source_submission_id: doc.id, object_name: submission.object_name || "", subject: submission.subject || "",
           contact_name: submission.contact_name || "", phone: submission.phone || "",
           original_message: "員工公開留言", resource_location: submission.resource_location || "",
-          my_notes: submission.requested_action ? `需要我做什麼：${submission.requested_action}` : "",
+          my_notes: submission.requested_action ? "需要我做什麼：" + submission.requested_action : "",
+          attachments: attachmentData(submission.attachments),
           source_type: "external", is_pinned: false, in_inbox: true, in_todo: false, in_archive: false,
           sort_order: -Date.now(), note_revision: 0, created_at: submission.created_at || remoteNow(), updated_at: remoteNow(),
         };
@@ -336,6 +344,91 @@ function attachRemoteListeners() {
     remoteRefreshDocuments();
     if (state.view === "resources") render();
   }, () => setConnection(false, "同步中斷，稍後重試")));
+}
+
+function attachmentData(value) {
+  return (Array.isArray(value) ? value : [])
+    .map((attachment) => ({
+      name: String(attachment?.name || "圖片"),
+      path: String(attachment?.path || ""),
+      url: String(attachment?.url || attachment?.download_url || ""),
+      type: String(attachment?.type || ""),
+      size: Number(attachment?.size) || 0,
+      created_at: String(attachment?.created_at || ""),
+    }))
+    .filter((attachment) => attachment.url || attachment.path);
+}
+
+function openAttachmentPreview(attachment) {
+  const url = String(attachment?.url || attachment?.download_url || "");
+  if (!url) return;
+  const overlay = document.createElement("div");
+  overlay.className = "attachment-preview-overlay";
+  overlay.setAttribute("role", "dialog");
+  overlay.setAttribute("aria-label", String(attachment?.name || "圖片預覽"));
+  const panel = document.createElement("div");
+  panel.className = "attachment-preview-panel";
+  const close = document.createElement("button");
+  close.type = "button";
+  close.className = "attachment-preview-close";
+  close.textContent = "×";
+  close.setAttribute("aria-label", "關閉圖片預覽");
+  const image = document.createElement("img");
+  image.src = url;
+  image.alt = String(attachment?.name || "圖片預覽");
+  const footer = document.createElement("div");
+  footer.className = "attachment-preview-footer";
+  const name = document.createElement("span");
+  name.textContent = String(attachment?.name || "圖片");
+  const link = document.createElement("a");
+  link.href = url;
+  link.target = "_blank";
+  link.rel = "noopener";
+  link.textContent = "開啟原圖";
+  footer.append(name, link);
+  panel.append(close, image, footer);
+  overlay.append(panel);
+  document.body.append(overlay);
+  const closePreview = () => {
+    overlay.remove();
+    document.removeEventListener("keydown", onKey);
+  };
+  const onKey = (event) => {
+    if (event.key === "Escape") closePreview();
+  };
+  close.addEventListener("click", closePreview);
+  overlay.addEventListener("click", (event) => {
+    if (event.target === overlay) closePreview();
+  });
+  document.addEventListener("keydown", onKey);
+}
+
+function createAttachmentGallery(attachments) {
+  const normalized = attachmentData(attachments).filter((attachment) => attachment.url);
+  if (!normalized.length) return null;
+  const section = document.createElement("section");
+  section.className = "attachment-gallery";
+  const heading = document.createElement("h3");
+  heading.textContent = "參考文件（" + normalized.length + "）";
+  const grid = document.createElement("div");
+  grid.className = "attachment-gallery-grid";
+  for (const attachment of normalized) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "attachment-gallery-card";
+    button.title = attachment.name;
+    const image = document.createElement("img");
+    image.src = attachment.url;
+    image.alt = attachment.name;
+    image.loading = "lazy";
+    const name = document.createElement("span");
+    name.textContent = attachment.name;
+    button.append(image, name);
+    button.addEventListener("click", () => openAttachmentPreview(attachment));
+    grid.append(button);
+  }
+  section.append(heading, grid);
+  return section;
 }
 
 async function remoteApi(path, options = {}) {
@@ -509,6 +602,7 @@ function initializeFirebase() {
   remote.app = firebase.initializeApp(FIREBASE_CONFIG);
   remote.auth = firebase.auth();
   remote.db = firebase.firestore();
+  remote.storage = globalThis.firebase.storage ? firebase.storage(remote.app) : null;
   remote.enabled = true;
   const localPersistence = firebase.auth.Auth?.Persistence?.LOCAL;
   const persistenceReady = localPersistence
@@ -1231,6 +1325,8 @@ function createDetails(item) {
       list.append(wrapper);
     }
     details.append(list);
+    const attachmentGallery = createAttachmentGallery(item.attachments);
+    if (attachmentGallery) details.append(attachmentGallery);
   }
 
   if (editing) {
