@@ -99,6 +99,14 @@
     link.rel = "noopener";
     link.textContent = "開啟原圖";
     footer.append(name, link);
+    if (HanPhotos.isDrive(attachment)) {
+      const download = document.createElement("a");
+      download.href = url;
+      download.download = name.textContent.replace(/[\\/:*?"<>|]/g, "_").replace(/\.[^.]*$/, "") + "." +
+        ({ "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp", "image/png": "png" }[attachment.type] || "png");
+      download.textContent = "下載圖片";
+      footer.append(download);
+    }
     panel.append(close, image, footer);
     overlay.append(panel);
     document.body.append(overlay);

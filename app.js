@@ -386,6 +386,14 @@ function openAttachmentPreview(attachment) {
   link.rel = "noopener";
   link.textContent = "開啟原圖";
   footer.append(name, link);
+  if (HanPhotos.isDrive(attachment)) {
+    const download = document.createElement("a");
+    download.href = url;
+    download.download = name.textContent.replace(/[\\/:*?"<>|]/g, "_").replace(/\.[^.]*$/, "") + "." +
+      ({ "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp", "image/png": "png" }[attachment.type] || "png");
+    download.textContent = "下載圖片";
+    footer.append(download);
+  }
   panel.append(close, image, footer);
   overlay.append(panel);
   document.body.append(overlay);
@@ -419,7 +427,7 @@ function photoDeleteButton(item, attachment) {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "danger-button";
-  button.title = "將此圖片移到公司雲端硬碟垃圾桶";
+  button.title = "將此圖片移到公司共用雲端硬碟垃圾桶";
   const refresh = () => applyDeleteButtonState(button,
     pendingPhotoDelete?.button === button ? pendingPhotoDelete : null, {
       idleText: "刪除圖片", idleLabel: "刪除圖片 " + attachment.name, confirmLabel: "確定移到雲端垃圾桶？",
@@ -458,7 +466,7 @@ function photoDeleteButton(item, attachment) {
             }
           }
         });
-        showNotice("圖片已移到公司雲端硬碟垃圾桶");
+        showNotice("圖片已移到公司共用雲端硬碟垃圾桶");
       } catch (error) {
         showNotice(trashed ? "圖片已移至垃圾桶，清單尚未同步，請再試一次。" : error.message, true);
       } finally {
