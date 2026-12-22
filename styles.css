@@ -2152,3 +2152,8 @@ button:focus-visible {
     width: 92px;
   }
 }
+
+.drive-photo-card { width: 144px; max-width: 100%; display: grid; gap: 6px; }
+.drive-photo-card .attachment-gallery-card, .drive-photo-card .danger-button { width: 100%; min-width: 0; }
+.drive-photo-card .danger-button { min-height: 40px; padding: 4px; font-size: 14px; }
+.manual-form .attachment-fieldset { grid-column: 1 / -1; min-width: 0; }

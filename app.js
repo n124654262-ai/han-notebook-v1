@@ -138,7 +138,7 @@ const remote = {
   blocks: [],
   documents: [],
   publicSubmissions: new Map(),
-  storage: null,
+
 };
 
 function remoteCollection(name) {
@@ -310,7 +310,7 @@ function attachRemoteListeners() {
       snapshot.docs.forEach((doc) => remote.publicSubmissions.set(doc.id, doc.data()));
       snapshot.docChanges().forEach(({ type, doc }) => {
         const submission = doc.data();
-        if (type === "modified" && submission.item_id && submission.imported_at) {
+        if (type === "modified" && submission.item_id === "external-" + doc.id && submission.imported_at) {
           remoteCollection("items").doc(submission.item_id).update({
             attachments: attachmentData(submission.attachments),
             updated_at: remoteNow(),
@@ -356,7 +356,7 @@ function attachmentData(value) {
       size: Number(attachment?.size) || 0,
       created_at: String(attachment?.created_at || ""),
     }))
-    .filter((attachment) => attachment.url || attachment.path);
+    .filter(a => HanPhotos.isDrive(a) || HanPhotos.legacy(a));
 }
 
 function openAttachmentPreview(attachment) {
@@ -391,6 +391,7 @@ function openAttachmentPreview(attachment) {
   document.body.append(overlay);
   const closePreview = () => {
     overlay.remove();
+    if (HanPhotos.isDrive(attachment)) URL.revokeObjectURL(url);
     document.removeEventListener("keydown", onKey);
   };
   const onKey = (event) => {
@@ -403,8 +404,75 @@ function openAttachmentPreview(attachment) {
   document.addEventListener("keydown", onKey);
 }
 
-function createAttachmentGallery(attachments) {
-  const normalized = attachmentData(attachments).filter((attachment) => attachment.url);
+let pendingPhotoDelete = null;
+
+function cancelPhotoDelete() {
+  const pending = pendingPhotoDelete;
+  if (!pending || pending.phase === "deleting") return;
+  clearDeleteCountdownTimers(pending);
+  pendingPhotoDelete = null;
+  pending.refresh();
+  flushDeferredRender();
+}
+
+function photoDeleteButton(item, attachment) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "danger-button";
+  button.title = "將此圖片移到公司雲端硬碟垃圾桶";
+  const refresh = () => applyDeleteButtonState(button,
+    pendingPhotoDelete?.button === button ? pendingPhotoDelete : null, {
+      idleText: "刪除圖片", idleLabel: "刪除圖片 " + attachment.name, confirmLabel: "確定移到雲端垃圾桶？",
+    });
+  refresh();
+  button.addEventListener("click", () => {
+    if (pendingPhotoDelete?.phase === "deleting") return;
+    if (pendingPhotoDelete?.button !== button) {
+      cancelPhotoDelete();
+      if (!button.isConnected) return;
+      pendingPhotoDelete = { button, phase: "confirm", refresh };
+      pendingPhotoDelete.timer = window.setTimeout(cancelPhotoDelete, 8000);
+      refresh();
+      return;
+    }
+    const pending = pendingPhotoDelete;
+    if (pending.phase === "countdown") return cancelPhotoDelete();
+    clearDeleteCountdownTimers(pending);
+    pending.phase = "countdown";
+    startDeleteCountdown(pending, refresh, async () => {
+      let trashed = false;
+      try {
+        if (!button.isConnected) return;
+        const itemRef = remoteCollection("items").doc(item.id);
+        const source = item.source_submission_id && item.id === "external-" + item.source_submission_id
+          ? remote.db.collection("public_submissions").doc(item.source_submission_id) : null;
+        await HanPhotos.request(remote.user, "trash", { id: attachment.path.slice(6) });
+        trashed = true;
+        await remote.db.runTransaction(async tx => {
+          const refs = source ? [itemRef, source] : [itemRef];
+          const docs = await Promise.all(refs.map(ref => tx.get(ref)));
+          for (const doc of docs) {
+            const files = doc.data()?.attachments;
+            if (Array.isArray(files) && files.some(a => a?.path === attachment.path)) {
+              tx.update(doc.ref, { attachments: files.filter(a => a?.path !== attachment.path) });
+            }
+          }
+        });
+        showNotice("圖片已移到公司雲端硬碟垃圾桶");
+      } catch (error) {
+        showNotice(trashed ? "圖片已移至垃圾桶，清單尚未同步，請再試一次。" : error.message, true);
+      } finally {
+        pendingPhotoDelete = null;
+        refresh();
+        flushDeferredRender();
+      }
+    });
+  });
+  return button;
+}
+
+function createAttachmentGallery(item) {
+  const normalized = attachmentData(item.attachments);
   if (!normalized.length) return null;
   const section = document.createElement("section");
   section.className = "attachment-gallery";
@@ -418,14 +486,19 @@ function createAttachmentGallery(attachments) {
     button.className = "attachment-gallery-card";
     button.title = attachment.name;
     const image = document.createElement("img");
-    image.src = attachment.url;
+
     image.alt = attachment.name;
     image.loading = "lazy";
     const name = document.createElement("span");
     name.textContent = attachment.name;
     button.append(image, name);
-    button.addEventListener("click", () => openAttachmentPreview(attachment));
-    grid.append(button);
+    HanPhotos.bind(button, image, attachment, () => remote.user, openAttachmentPreview, message => showNotice(message, true));
+    if (HanPhotos.isDrive(attachment)) {
+      const card = document.createElement("div");
+      card.className = "drive-photo-card";
+      card.append(button, photoDeleteButton(item, attachment));
+      grid.append(card);
+    } else grid.append(button);
   }
   section.append(heading, grid);
   return section;
@@ -444,6 +517,7 @@ async function remoteApi(path, options = {}) {
     if (method === "POST") {
       const item = {
         id: remoteId(),
+        attachments: attachmentData(body.attachments),
         object_name: String(body.object_name || "").trim(),
         subject: String(body.subject || "").trim(),
         contact_name: String(body.contact_name || "").trim(),
@@ -602,7 +676,7 @@ function initializeFirebase() {
   remote.app = firebase.initializeApp(FIREBASE_CONFIG);
   remote.auth = firebase.auth();
   remote.db = firebase.firestore();
-  remote.storage = globalThis.firebase.storage ? firebase.storage(remote.app) : null;
+
   remote.enabled = true;
   const localPersistence = firebase.auth.Auth?.Persistence?.LOCAL;
   const persistenceReady = localPersistence
@@ -761,7 +835,7 @@ function startDeleteCountdown(pending, refresh, onExpire) {
 
 function hasActiveDeleteOperation() {
   const isActive = (pending) => ["confirm", "countdown", "deleting"].includes(pending?.phase);
-  return isActive(state.archiveDeleteConfirmation)
+  return isActive(pendingPhotoDelete) || isActive(state.archiveDeleteConfirmation)
     || isActive(state.calendar.deleteConfirmation)
     || [...state.resources.deleteConfirmations.values()].some(isActive);
 }
@@ -1325,7 +1399,7 @@ function createDetails(item) {
       list.append(wrapper);
     }
     details.append(list);
-    const attachmentGallery = createAttachmentGallery(item.attachments);
+    const attachmentGallery = createAttachmentGallery(item);
     if (attachmentGallery) details.append(attachmentGallery);
   }
 
@@ -1726,6 +1800,7 @@ function cancelCalendarDeleteConfirmation(showMessage = false) {
 }
 
 function cancelAllDeleteConfirmations() {
+  cancelPhotoDelete();
   cancelArchiveDeleteConfirmation();
   for (const documentId of state.resources.deleteConfirmations.keys()) {
     cancelResourceDeleteConfirmation(documentId);
@@ -2466,15 +2541,24 @@ elements.manualCancel.addEventListener("click", () => {
   setManualForm(false);
 });
 
+const manualPicker = createPhotoPicker(elements.manualForm);
+let savingManual = false;
 elements.manualForm.addEventListener("submit", async (event) => {
   event.preventDefault();
+  if (savingManual) return;
   const data = new FormData(elements.manualForm);
+  savingManual = true;
+  const controls = [...elements.manualForm.elements].filter(el => !el.disabled);
+  controls.forEach(el => { el.disabled = true; });
+  manualPicker.lock(true);
   const issue = String(data.get("issue") || "").trim();
   const subject = issue;
   try {
+    const attachments = await manualPicker.upload(remote.user, data.get("object_name"));
     await api("/api/items", {
       method: "POST",
       body: JSON.stringify({
+        attachments,
         object_name: String(data.get("object_name") || "").trim(),
         subject,
         contact_name: String(data.get("contact_name") || "").trim(),
@@ -2490,6 +2574,11 @@ elements.manualForm.addEventListener("submit", async (event) => {
     await loadItems({ keepExpanded: false });
   } catch (error) {
     showNotice(`無法儲存：${error.message}`, true);
+    manualPicker.restore();
+  } finally {
+    savingManual = false;
+    manualPicker.lock(false);
+    controls.forEach(el => { el.disabled = false; });
   }
 });
 
