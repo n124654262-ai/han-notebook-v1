@@ -12,7 +12,7 @@ window.HAN_FIREBASE_CONFIG = {
 const HanPhotos = (() => {
   const endpoint = "https://script.google.com/macros/s/AKfycbxODxSlmIDsrqOGEzlMnS4xGMTR5UvhJB6f4nS_rr6AcDwR5OfVC5M5Xuivd5V_kE2KgQ/exec";
   const supported = /^(image\/(png|jpeg|webp|gif))$/;
-  const isDrive = a => /^drive:[A-Za-z0-9_-]{15,150}$/.test(a?.path);
+  const isDrive = a => HanFolder.isLocal(a) || /^drive:[A-Za-z0-9_-]{15,150}$/.test(a?.path);
   const legacy = a => /^https:\/\/firebasestorage\.googleapis\.com\/v0\/b\/han-notebook-v2\.firebasestorage\.app\/o\//.test(a?.url);
   async function request(user, action, fields) {
     if (!user) throw Error("請重新連線再試。");
@@ -47,6 +47,7 @@ const HanPhotos = (() => {
 
   const cache = new Map();
   async function load(user, a, full) {
+    if(HanFolder.isLocal(a))return URL.createObjectURL(await HanFolder.read(a));
     if (!isDrive(a)) {
       if (legacy(a)) return a.url;
       throw Error("無效的附件。");
@@ -83,8 +84,16 @@ const HanPhotos = (() => {
   function bind(button, image, a, getUser, preview, report) {
     image.alt = a.name;
     image.showThumb = async () => {
-      try { image.src = await load(getUser(), a, false); }
-      catch { image.alt = "點擊讀取"; }
+      try {
+        const url=await load(getUser(), a, false);
+        if(HanFolder.isLocal(a)){
+          if(!image.isConnected){URL.revokeObjectURL(url);return}
+          delete image.dataset.waitFolder;
+          image.onload=image.onerror=()=>URL.revokeObjectURL(url);
+        }
+        image.src=url;
+      }
+      catch { if(HanFolder.isLocal(a))image.dataset.waitFolder="1"; image.alt = "點擊讀取"; }
     };
     queueMicrotask(() => { if (image.isConnected) visible.observe(image); });
     button.addEventListener("click", async () => {
@@ -223,7 +232,7 @@ function createPhotoPicker(form) {
     if (attachmentStatus) {
       attachmentStatus.textContent = selectedAttachments.length
         ? "已加入 " + selectedAttachments.length + " 張圖片，可繼續拖曳或貼上。"
-        : "最多 10 張圖片，每張 10 MB 以內。";
+        : "支援 JPG、PNG、WebP、GIF。直存 J 槽可整批加入原圖。";
     }
   };
 
@@ -233,7 +242,7 @@ function createPhotoPicker(form) {
     const existing = new Set(selectedAttachments.map((entry) => [entry.file.name, entry.file.size, entry.file.lastModified].join("|")));
     let rejected = 0;
     for (const file of incoming) {
-      if (!file?.size || !HanPhotos.supported.test(file.type) || file.size > MAX_IMAGE_BYTES || selectedAttachments.length >= MAX_ATTACHMENTS) {
+      if (!file?.size || !HanPhotos.supported.test(file.type) || (!HanFolder.supported && (file.size > MAX_IMAGE_BYTES || selectedAttachments.length >= MAX_ATTACHMENTS))) {
         rejected += 1;
         continue;
       }
@@ -247,7 +256,7 @@ function createPhotoPicker(form) {
     }
     renderAttachmentPreview();
     if (rejected && attachmentStatus) {
-      attachmentStatus.textContent = "部分檔案未加入：只接受 JPG、PNG、WebP、GIF，最多 10 張且每張 10 MB。";
+      attachmentStatus.textContent = HanFolder.supported ? "部分檔案未加入，請選非空白的 JPG、PNG、WebP、GIF。" : "部分檔案未加入：只接受 JPG、PNG、WebP、GIF，最多 10 張且每張 10 MB。";
     }
   };
 
@@ -279,6 +288,8 @@ function createPhotoPicker(form) {
     async upload(user, customer) {
       const attachments = [];
       if (!selectedAttachments.length) return attachments;
+      if(await HanFolder.configured())return HanFolder.save(customer,selectedAttachments,attachmentStatus);
+      if(selectedAttachments.length>MAX_ATTACHMENTS||selectedAttachments.some(e=>e.file.size>MAX_IMAGE_BYTES))throw Error("請先連接照片資料夾。相容模式每次最多 10 張，每張 10 MB。");
       batchId ||= crypto.randomUUID();
       for (const [index, entry] of selectedAttachments.entries()) {
         const file = entry.file;
@@ -307,3 +318,120 @@ function createPhotoPicker(form) {
     },
   };
 }
+
+const HanFolder = (() => {
+  const rootName = '筆記本照片暫存區';
+  const supported = typeof window.showDirectoryPicker === 'function';
+  const isLocal = a => /^j:客戶_[^\\/:*?"<>|\x00-\x1f]{1,80}\/HAN_[a-f0-9-]{36}\.(png|jpg|gif|webp)$/.test(a?.path);
+  let root, online = false;
+  function persist(value) {
+    return new Promise((resolve,reject)=>{
+      const req = indexedDB.open('han-photo-directory',1);
+      req.onupgradeneeded = ()=>req.result.createObjectStore('folders');
+      req.onerror = ()=>reject(req.error);
+      req.onsuccess = ()=>{
+        const db=req.result, tx=db.transaction('folders',value?'readwrite':'readonly');
+        const s=tx.objectStore('folders');
+        const op=value?s.put(value,'root'):s.get('root');
+        tx.oncomplete=()=>{db.close();resolve(op.result)};
+        tx.onabort=()=>{db.close();reject(tx.error)};
+      };
+    });
+  }
+  const mode={mode:'readwrite'};
+  const ready = supported ? persist().then(h=>{if(h?.name===rootName)root=h}).catch(()=>{}) : Promise.resolve();
+  async function access() {
+    await ready;
+    if (!root || await root.queryPermission(mode)!=='granted') throw Error('請先按「連接照片資料夾」並允許讀寫。');
+    return root;
+  }
+  document.addEventListener('DOMContentLoaded',async()=>{
+    const btn=document.querySelector('#folderConnect'), msg=document.querySelector('#folderState');
+    if(!btn)return;
+    if(!supported){btn.hidden=true;msg.textContent='相容模式 · 每次最多 10 張，每張 10 MB。直存 J 槽請用桌面 Chrome 或 Edge。';return}
+    await ready;
+    async function refresh(){
+      online=!!root && await root.queryPermission(mode)==='granted';
+      btn.textContent=online?'重新選擇':'連接照片資料夾';
+      msg.textContent=online?'已連接筆記本照片暫存區 · 由 Google Drive 同步':'連接「筆記本照片暫存區」可直存 J 槽。未設定時沿用原上傳方式（10 張，每張 10 MB）';
+      if(online)document.querySelectorAll('img[data-wait-folder]').forEach(i=>i.showThumb?.());
+    }
+    btn.onclick=async()=>{
+      btn.disabled=true;
+      try{
+        if(online || !root || await root.requestPermission(mode)!=='granted'){
+          const h=await window.showDirectoryPicker({id:'han-photos',...mode});
+          if(h.name!==rootName)throw Error('選錯資料夾，請選「筆記本照片暫存區」。');
+          if(await h.requestPermission(mode)!=='granted')throw Error('未取得讀寫權限。');
+          root=h;
+        }
+        await refresh();
+        try{await persist(root)}catch{msg.textContent='本次已連接，下次開啟請重新選擇。'}
+      }catch(e){if(e.name!=='AbortError')msg.textContent=e.message+' 可改用桌面 Chrome 或 Edge。'}
+      finally{btn.disabled=false}
+    };
+    await refresh();
+    window.addEventListener('focus',()=>{if(!btn.disabled)refresh()});
+  });
+  async function locate(a){
+    if(!isLocal(a))throw Error('圖片路徑不正確');
+    const [folder,name]=a.path.slice(2).split('/');
+    return {dir:await (await access()).getDirectoryHandle(folder),name};
+  }
+  async function read(a){
+    try{
+      const {dir,name}=await locate(a);
+      return await (await dir.getFileHandle(name)).getFile();
+    }catch(e){if(e.name==='NotFoundError')throw Error('尚未找到照片，請確認 Drive 同步後再點一次。');throw e}
+  }
+  async function write(dir,name,file){
+    const h=await dir.getFileHandle(name,{create:true});
+    await file.stream().pipeTo(await h.createWritable());
+    if((await h.getFile()).size!==file.size)throw Error('圖片寫入不完整');
+  }
+  async function save(customer,entries,status){
+    const folder='客戶_'+(Array.from(String(customer||'').replace(/[\\/:*?"<>|\x00-\x1f]/g,'_')).slice(0,40).join('').trim().replace(/[. ]+$/,'')||'未填');
+    const dir=await (await access()).getDirectoryHandle(folder,{create:true});
+    const list=entries.map(entry=>{
+      const f=entry.file;
+      if(entry.dirName!==folder){
+        entry.dirName=folder;
+        entry.done=false;
+        entry.filename='HAN_'+crypto.randomUUID()+'.'+(f.type==='image/jpeg'?'jpg':f.type.slice(6));
+      }
+      return {name:f.name.slice(-160),path:'j:'+folder+'/'+entry.filename,type:f.type,size:f.size,created_at:new Date().toISOString()};
+    });
+    if(new Blob([JSON.stringify(list)]).size>800000)throw Error('附件清單太長，請分批送出。');
+    for(const [i,e] of entries.entries()){
+      if(e.done && await dir.isSameEntry(e.sourceDir))continue;
+      for(let attempt=1;attempt<=3;attempt++){
+        status.textContent='寫入 J 槽 '+(i+1)+' / '+entries.length+(attempt>1?' · 重試中':'');
+        try{
+          await write(dir,e.filename,e.file);
+          e.done=true;e.sourceDir=dir;break;
+        }catch(err){
+          if(attempt===3||err.name==='NotAllowedError')throw Error('第 '+(i+1)+' 張未寫入，請檢查 J 槽及權限後重送。'+err.message);
+          await new Promise(r=>setTimeout(r,500*attempt));
+        }
+      }
+    }
+    status.textContent='照片已寫入 J 槽，正在送出表單…';
+    return list;
+  }
+  async function trash(a){
+    const {dir,name}=await locate(a);
+    const bin=await dir.getDirectoryHandle('已移除',{create:true});
+    let file;
+    try{file=await read(a)}catch(err){
+      const saved=await (await bin.getFileHandle(name)).getFile();
+      if(saved.size===a.size)return;
+      throw err;
+    }
+    if(file.size!==a.size)throw Error('檔案大小已變更，停止移除。');
+    await write(bin,name,file);
+    const current=await read(a);
+    if(current.lastModified!==file.lastModified||current.size!==file.size)throw Error('檔案已變更，停止移除。');
+    await dir.removeEntry(name);
+  }
+  return {supported,isLocal,read,save,trash,async configured(){await ready;return !!root}};
+})();

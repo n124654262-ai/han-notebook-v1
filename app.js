@@ -427,10 +427,10 @@ function photoDeleteButton(item, attachment) {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "danger-button";
-  button.title = "將此圖片移到公司共用雲端硬碟垃圾桶";
+  button.title = HanFolder.isLocal(attachment) ? "移至客戶資料夾內的「已移除」" : "將此圖片移到公司共用雲端硬碟垃圾桶";
   const refresh = () => applyDeleteButtonState(button,
     pendingPhotoDelete?.button === button ? pendingPhotoDelete : null, {
-      idleText: "刪除圖片", idleLabel: "刪除圖片 " + attachment.name, confirmLabel: "確定移到雲端垃圾桶？",
+      idleText: "刪除圖片", idleLabel: "刪除圖片 " + attachment.name, confirmLabel: HanFolder.isLocal(attachment) ? "確定移到已移除？" : "確定移到雲端垃圾桶？",
     });
   refresh();
   button.addEventListener("click", () => {
@@ -454,7 +454,8 @@ function photoDeleteButton(item, attachment) {
         const itemRef = remoteCollection("items").doc(item.id);
         const source = item.source_submission_id && item.id === "external-" + item.source_submission_id
           ? remote.db.collection("public_submissions").doc(item.source_submission_id) : null;
-        await HanPhotos.request(remote.user, "trash", { id: attachment.path.slice(6) });
+        if(HanFolder.isLocal(attachment))await HanFolder.trash(attachment);
+        else await HanPhotos.request(remote.user, "trash", { id: attachment.path.slice(6) });
         trashed = true;
         await remote.db.runTransaction(async tx => {
           const refs = source ? [itemRef, source] : [itemRef];
@@ -466,9 +467,16 @@ function photoDeleteButton(item, attachment) {
             }
           }
         });
-        showNotice("圖片已移到公司共用雲端硬碟垃圾桶");
+        const gallery=button.closest('.attachment-gallery');
+        button.closest('.drive-photo-card')?.remove();
+        if(gallery){
+          const n=gallery.querySelectorAll('.attachment-gallery-card').length;
+          if(!n)gallery.remove();
+          else gallery.querySelector('h3').textContent='參考文件（'+n+'）';
+        }
+        showNotice(HanFolder.isLocal(attachment)?"照片已移至客戶資料夾內的「已移除」":"圖片已移到公司共用雲端硬碟垃圾桶");
       } catch (error) {
-        showNotice(trashed ? "圖片已移至垃圾桶，清單尚未同步，請再試一次。" : error.message, true);
+        showNotice(trashed ? "圖片已移除，清單尚未同步，請再試一次。" : error.message, true);
       } finally {
         pendingPhotoDelete = null;
         refresh();

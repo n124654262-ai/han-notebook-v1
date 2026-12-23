@@ -265,7 +265,7 @@
 
       form.reset();
       autoGrow();
-      status.textContent = "已送出，負責人會在暫存區看到。";
+      status.textContent = attachments.some(HanFolder.isLocal) ? "已送出，照片已寫入 J 槽。Google Drive 同步後即可跨電腦查看。" : "已送出，負責人會在暫存區看到。";
     } catch (error) {
 
       picker.restore();
