@@ -10,7 +10,7 @@ window.HAN_FIREBASE_CONFIG = {
 
 // Private image transport. No Drive links or credentials in Firestore.
 const HanPhotos = (() => {
-  const endpoint = "DEPLOYMENT_URL";
+  const endpoint = "https://script.google.com/macros/s/AKfycbxODxSlmIDsrqOGEzlMnS4xGMTR5UvhJB6f4nS_rr6AcDwR5OfVC5M5Xuivd5V_kE2KgQ/exec";
   const supported = /^(image\/(png|jpeg|webp|gif))$/;
   const isDrive = a => /^drive:[A-Za-z0-9_-]{15,150}$/.test(a?.path);
   const legacy = a => /^https:\/\/firebasestorage\.googleapis\.com\/v0\/b\/han-notebook-v2\.firebasestorage\.app\/o\//.test(a?.url);
