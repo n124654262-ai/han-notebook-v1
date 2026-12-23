@@ -2177,3 +2177,14 @@ button:focus-visible {
 .file-badge,.attachment-gallery-card .file-badge{display:inline-block;color:#176c53;background:#edf6f1;padding:4px 7px;margin-right:10px;font-weight:bold;font-size:12px}
 .attachment-mini-button.file-entry{width:auto;height:auto;max-width:100%}
 .attachment-gallery-card.file-entry{height:auto;padding:10px}
+
+.submission-preview summary{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer;list-style:none}
+.submission-preview summary::-webkit-details-marker{display:none}
+.submission-preview summary>span:first-child{flex:1;min-width:0}
+.submission-preview-action{color:#176b52;font-size:14px;white-space:nowrap}
+.submission-preview summary:hover .submission-preview-action{text-decoration:underline}
+.submission-preview dl{display:grid;grid-template-columns:8em minmax(0,1fr);gap:10px;margin:8px 0;padding:14px;background:white;border:1px solid var(--line);border-radius:6px;font-size:14px}
+.submission-preview dt{color:var(--muted)}
+.submission-preview dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.submission-history-row .submission-delete-button{align-self:flex-start;margin-top:3px}
+@media(max-width:600px){.submission-preview dl{display:block;padding:10px}.submission-preview dd+dt{margin-top:12px}}

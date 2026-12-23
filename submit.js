@@ -148,6 +148,7 @@
   const renderHistory = (snapshot) => {
     if (!historyList || !historyEmpty) return;
     latestHistorySnapshot = snapshot;
+    const expanded = new Set(Array.from(historyList.querySelectorAll("details[open]"), el => el.dataset.record));
     historyList.replaceChildren();
     const records = snapshot.docs
       .map((doc) => ({ id: doc.id, ...doc.data() }))
@@ -175,7 +176,34 @@
         ? `${contactText}　${formatDate(record.created_at)}`
         : formatDate(record.created_at);
 
-      details.append(title, meta);
+      const preview = document.createElement("details");
+      preview.className = "submission-preview";
+      preview.dataset.record = record.id;
+      preview.open = expanded.has(record.id);
+      const summary = document.createElement("summary");
+      const info = document.createElement("span");
+      info.append(title, meta);
+      const action = document.createElement("span");
+      action.className = "submission-preview-action";
+      const updateAction = () => { action.textContent = preview.open ? "收合 ▴" : "預覽 ▾"; };
+      preview.addEventListener("toggle", updateAction);
+      updateAction();
+      summary.append(info, action);
+      const fields = document.createElement("dl");
+      fields.setAttribute("aria-label", "送出內容（唯讀）");
+      for (const [label, value] of [
+        ["客戶／地點",record.object_name], ["聯絡人",record.contact_name],
+        ["電話",record.phone], ["要做什麼",record.subject],
+        ["需要我做什麼",record.requested_action], ["相關資料在哪裡",record.resource_location]
+      ]) {
+        const key = document.createElement("dt");
+        const content = document.createElement("dd");
+        key.textContent = label;
+        content.textContent = text(value) || "—";
+        fields.append(key, content);
+      }
+      preview.append(summary, fields);
+      details.append(preview);
       const historyAttachments = createAttachmentMiniList(record.attachments);
       if (historyAttachments) details.append(historyAttachments);
 
