@@ -3,17 +3,17 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#176b52"><title>HAN 員工填寫</title>
-  <link rel="stylesheet" href="../styles.css?v=han-folder-1">
+  <link rel="stylesheet" href="../styles.css?v=han-files-2">
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-  <script src="../firebase-config.js?v=han-folder-1"></script>
-  <script src="../submit.js?v=han-folder-1" defer></script>
+  <script src="../firebase-config.js?v=han-files-2"></script>
+  <script src="../submit.js?v=han-files-2" defer></script>
 </head>
 <body>
   <header class="app-header"><h1>HAN 員工填寫</h1></header>
   <main>
-      <div class="folder-bar"><button type="button" id="folderConnect">連接照片資料夾</button><span role="status" id="folderState"></span></div>
+      <div class="folder-bar"><button type="button" id="folderConnect">連接附件資料夾</button><span role="status" id="folderState"></span></div>
     <section class="manual-entry">
       <form id="submitForm" class="manual-form">
         <label><span>客戶／地點</span><input name="object_name" maxlength="120"></label>
@@ -26,15 +26,15 @@
         <label><span>相關資料在哪裡</span><input name="resource_location" maxlength="240"></label>
         <fieldset class="attachment-fieldset">
           <legend>參考文件（可選）</legend>
-          <div id="attachmentDropzone" class="attachment-dropzone" tabindex="0" role="button" aria-label="參考文件圖片上傳區">
-            <input id="attachmentInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden>
-            <strong>將圖片拖曳到這裡</strong>
+          <div id="attachmentDropzone" class="attachment-dropzone" tabindex="0" role="button" aria-label="參考文件上傳區">
+            <input id="attachmentInput" type="file" accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.dwg,.dxf,.zip,.rar,.7z,.mp4,.webm" multiple hidden>
+            <strong>將檔案拖曳到這裡</strong>
             <span>點此區塊後按 Ctrl＋V 貼上；要選檔請按下方按鈕</span>
-            <button id="attachmentChooseButton" class="secondary-button" type="button">選擇圖片</button>
+            <button id="attachmentChooseButton" class="secondary-button" type="button">選擇檔案</button>
           </div>
           <div id="attachmentPreviewList" class="attachment-preview-list" aria-live="polite"></div>
-          <p id="attachmentStatus" class="attachment-status">支援 JPG、PNG、WebP、GIF。直存 J 槽可整批加入原圖。</p>
-          <small class="attachment-help">照片將存入公司共用雲端，有資料夾權限的成員可查看。</small>
+          <p id="attachmentStatus" class="attachment-status">支援圖片、PDF、Word、Excel、PowerPoint、DWG、DXF、ZIP、RAR、7Z、MP4、WebM。</p>
+          <small class="attachment-help">附件將存入公司共用雲端，有資料夾權限的成員可查看。</small>
         </fieldset>
         <div class="form-actions"><button class="primary-button" type="submit">送出</button></div>
       </form>
